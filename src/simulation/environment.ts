@@ -60,12 +60,20 @@ export function evaluateEnvironmentSuitability(
       ? 1
       : clamp(env.nutrients / species.nutrientDemand, 0, 1);
 
-  const overall =
+  const weightedAvg =
     light * 0.25 +
     temp * 0.25 +
     activity * 0.2 +
     audio * 0.1 +
     nutrients * 0.2;
+
+  // Limiting factor (Liebig's law): an extreme bottleneck in light, temp, or nutrients
+  // pulls overall suitability down rather than being masked by other ideal factors.
+  const minCoreFactor = Math.min(light, temp, nutrients);
+  const overall =
+    minCoreFactor < 0.4
+      ? Math.min(weightedAvg, minCoreFactor * 1.2)
+      : weightedAvg;
 
   return { light, temp, activity, audio, nutrients, overall };
 }
