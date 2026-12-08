@@ -84,4 +84,44 @@ describe('Floragen Simulation Engine', () => {
     expect(res.state.ageHours).toBeCloseTo(2, 5);
     expect(res.state.growthProgress).toBeGreaterThan(0);
   });
+
+  it('recovers energy and health when returning from heat stress to optimal', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p5', seed: 2026, plantedAt: BASE_TIME });
+    let ts = BASE_TIME;
+
+    // 24h heat stress
+    for (let i = 0; i < 144; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts, tempLevel: 90 }), 10).state;
+    }
+    const stressedHealth = plant.health;
+    expect(stressedHealth).toBeLessThan(85);
+
+    // 24h optimal recovery
+    for (let i = 0; i < 144; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts, tempLevel: 45 }), 10).state;
+    }
+    expect(plant.health).toBeGreaterThan(stressedHealth);
+    expect(plant.internalEnergy).toBeGreaterThan(50);
+  });
+
+  it('dies under prolonged extreme stress', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p6', seed: 77, plantedAt: BASE_TIME });
+    let ts = BASE_TIME;
+
+    for (let i = 0; i < 300; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(
+        plant,
+        SUN_MOSS,
+        makeEnv({ timestamp: ts, tempLevel: 95, lightLevel: 5, nutrients: 0 }),
+        10,
+      ).state;
+      if (plant.healthStatus === 'dead') break;
+    }
+
+    expect(plant.healthStatus).toBe('dead');
+    expect(plant.health).toBe(0);
+  });
 });
