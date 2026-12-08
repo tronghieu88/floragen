@@ -60,11 +60,11 @@ describe('Floragen Simulation Engine', () => {
     for (let i = 1; i <= 6; i++) {
       const poorEnv = makeEnv({
         timestamp: BASE_TIME + i * 10 * 60 * 1000,
-        lightLevel: 45,
-        tempLevel: 70,
-        activityLevel: 30,
-        audioLevel: 65,
-        nutrients: 40,
+        lightLevel: 35,
+        tempLevel: 75,
+        activityLevel: 25,
+        audioLevel: 70,
+        nutrients: 30,
       });
       plant = stepSimulation(plant, SUN_MOSS, poorEnv, 10).state;
     }
