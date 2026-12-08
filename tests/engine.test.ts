@@ -56,17 +56,17 @@ describe('Floragen Simulation Engine', () => {
     const initialEnergy = plant.internalEnergy;
     const initialHealth = plant.health;
 
-    // Run 6 steps (1 hour) of harsh environment so EMA smoothedEnv reflects it
+    // Run 6 steps (1 hour) of moderately poor environment (0.25 <= suitability < 0.6)
     for (let i = 1; i <= 6; i++) {
-      const harshEnv = makeEnv({
+      const poorEnv = makeEnv({
         timestamp: BASE_TIME + i * 10 * 60 * 1000,
-        lightLevel: 5,
-        tempLevel: 95,
-        activityLevel: 0,
-        audioLevel: 95,
-        nutrients: 5,
+        lightLevel: 25,
+        tempLevel: 75,
+        activityLevel: 20,
+        audioLevel: 70,
+        nutrients: 25,
       });
-      plant = stepSimulation(plant, SUN_MOSS, harshEnv, 10).state;
+      plant = stepSimulation(plant, SUN_MOSS, poorEnv, 10).state;
     }
 
     expect(plant.internalEnergy).toBeLessThan(initialEnergy);
