@@ -1,0 +1,224 @@
+import { clamp } from '../core/math.js';
+import { createSeededRng } from '../core/rng.js';
+import type {
+  EnvironmentSnapshot,
+  PlantState,
+  SeedSpecies,
+  SimulationEvent,
+} from '../types/index.js';
+import { selectPlantAction } from './agency.js';
+import { evaluateEnvironmentSuitability, smoothEnvironment } from './environment.js';
+import { resolveGrowthStage, resolveHealthStatus } from './fsm.js';
+import { computeGrowthDelta } from './growth.js';
+import { updatePhysiology } from './physiology.js';
+
+export interface CreatePlantOptions {
+  id: string;
+  seed: number;
+  plantedAt: number;
+  initialEnv?: Partial<EnvironmentSnapshot>;
+}
+
+export interface StepResult {
+  state: PlantState;
+  events: SimulationEvent[];
+}
+
+export type OfflineEnvEstimator = (timestamp: number) => EnvironmentSnapshot;
+
+export function createPlant(
+  species: SeedSpecies,
+  options: CreatePlantOptions,
+): PlantState {
+  const rng = createSeededRng(options.seed);
+
+  const initialEnv: EnvironmentSnapshot = {
+    timestamp: options.plantedAt,
+    source: options.initialEnv?.source ?? 'default',
+    lightLevel: options.initialEnv?.lightLevel ?? species.idealLight,
+    tempLevel: options.initialEnv?.tempLevel ?? species.idealTemp,
+    activityLevel: options.initialEnv?.activityLevel ?? species.idealActivity,
+    audioLevel: options.initialEnv?.audioLevel ?? species.idealAudio,
+    nutrients: options.initialEnv?.nutrients ?? 80,
+    isRestingCycle: options.initialEnv?.isRestingCycle ?? false,
+  };
+
+  return {
+    id: options.id,
+    speciesId: species.id,
+    personality: {
+      seed: options.seed,
+      stubbornness: rng.range(0.1, 0.9),
+      sensitivity: rng.range(0.1, 0.9),
+      laziness: rng.range(0.1, 0.9),
+    },
+    memory: {
+      heatStressHours: 0,
+      coldStressHours: 0,
+      darkStressHours: 0,
+      thrivingStreakHours: 0,
+    },
+    adaptation: {
+      adaptedTempOffset: 0,
+      adaptedLightOffset: 0,
+    },
+    survival: {
+      emergencyReproductionTriggered: false,
+      emergencySeedProduced: false,
+    },
+    plantedAt: options.plantedAt,
+    lastUpdatedAt: options.plantedAt,
+    ageHours: 0,
+    growthStage: 'seed',
+    healthStatus: 'healthy',
+    growthProgress: 0,
+    health: 100,
+    internalEnergy: 80,
+    fatigue: 0,
+    seedsProduced: 0,
+    lastAction: 'grow',
+    smoothedEnv: initialEnv,
+  };
+}
+
+/**
+ * Advances the plant simulation by dtMinutes (recommended 5 - 10 minutes).
+ */
+export function stepSimulation(
+  plant: PlantState,
+  species: SeedSpecies,
+  env: EnvironmentSnapshot,
+  dtMinutes: number,
+): StepResult {
+  const events: SimulationEvent[] = [];
+
+  if (plant.healthStatus === 'dead' || dtMinutes <= 0) {
+    return { state: plant, events };
+  }
+
+  const dtHours = dtMinutes / 60;
+  const smoothedEnv = smoothEnvironment(plant.smoothedEnv, env, plant.personality);
+  const suitability = evaluateEnvironmentSuitability(smoothedEnv, species, plant.adaptation);
+  const action = selectPlantAction(plant, species, smoothedEnv, suitability.overall);
+
+  const phys = updatePhysiology(plant, species, smoothedEnv, suitability.overall, action, dtHours);
+  const growthDelta = computeGrowthDelta(plant, species, suitability.overall, action, dtHours);
+
+  const nextGrowthProgress = clamp(plant.growthProgress + growthDelta, 0, 100);
+  const nextAgeHours = plant.ageHours + dtHours;
+
+  const nextGrowthStage = resolveGrowthStage(plant.growthStage, nextGrowthProgress);
+  const nextHealthStatus =
+    nextAgeHours >= species.maxLifespanHours
+      ? 'dead'
+      : resolveHealthStatus(plant.healthStatus, phys.health);
+
+  // Events
+  if (plant.growthStage === 'seed' && nextGrowthStage === 'sprout') {
+    events.push({ type: 'germinated', timestamp: env.timestamp });
+  }
+  if (nextGrowthStage !== plant.growthStage) {
+    events.push({
+      type: 'growth_stage_changed',
+      timestamp: env.timestamp,
+      details: { from: plant.growthStage, to: nextGrowthStage },
+    });
+  }
+  if (nextHealthStatus !== plant.healthStatus) {
+    events.push({
+      type: 'health_changed',
+      timestamp: env.timestamp,
+      details: { from: plant.healthStatus, to: nextHealthStatus },
+    });
+    if (nextHealthStatus === 'wilting') {
+      events.push({ type: 'wilting_started', timestamp: env.timestamp });
+    } else if (plant.healthStatus === 'wilting' && nextHealthStatus !== 'dead') {
+      events.push({ type: 'recovered', timestamp: env.timestamp });
+    } else if (nextHealthStatus === 'dead') {
+      events.push({ type: 'died', timestamp: env.timestamp });
+    }
+  }
+
+  // Reproduction
+  let nextSeedsProduced = plant.seedsProduced;
+  const nextSurvival = { ...plant.survival };
+
+  if (
+    action === 'reproduce' &&
+    nextHealthStatus !== 'dead' &&
+    nextSeedsProduced < species.seedYield
+  ) {
+    nextSeedsProduced += 1;
+    events.push({
+      type: 'seed_produced',
+      timestamp: env.timestamp,
+      details: { totalSeeds: nextSeedsProduced },
+    });
+  } else if (
+    species.supportsEmergencySeed &&
+    !nextSurvival.emergencySeedProduced &&
+    nextHealthStatus === 'wilting' &&
+    plant.growthStage !== 'seed'
+  ) {
+    nextSurvival.emergencyReproductionTriggered = true;
+    nextSurvival.emergencySeedProduced = true;
+    nextSeedsProduced += 1;
+    events.push({
+      type: 'emergency_seed_produced',
+      timestamp: env.timestamp,
+    });
+  }
+
+  const nextState: PlantState = {
+    ...plant,
+    lastUpdatedAt: env.timestamp,
+    ageHours: nextAgeHours,
+    growthStage: nextGrowthStage,
+    healthStatus: nextHealthStatus,
+    growthProgress: nextGrowthProgress,
+    health: phys.health,
+    internalEnergy: phys.internalEnergy,
+    fatigue: phys.fatigue,
+    seedsProduced: nextSeedsProduced,
+    lastAction: action,
+    smoothedEnv,
+    survival: nextSurvival,
+  };
+
+  return { state: nextState, events };
+}
+
+/**
+ * Simulates offline time in fixed 10-minute timesteps.
+ */
+export function simulateOffline(
+  plant: PlantState,
+  species: SeedSpecies,
+  fromTimestamp: number,
+  toTimestamp: number,
+  envEstimator: OfflineEnvEstimator,
+  stepMinutes = 10,
+): StepResult {
+  if (toTimestamp <= fromTimestamp || plant.healthStatus === 'dead') {
+    return { state: plant, events: [] };
+  }
+
+  const stepMs = stepMinutes * 60 * 1000;
+  let current = plant;
+  const allEvents: SimulationEvent[] = [];
+
+  for (let ts = fromTimestamp + stepMs; ts <= toTimestamp; ts += stepMs) {
+    if (current.healthStatus === 'dead') break;
+    const rawEnv = envEstimator(ts);
+    const estimatedEnv: EnvironmentSnapshot = {
+      ...rawEnv,
+      timestamp: ts,
+      source: 'estimated',
+    };
+    const res = stepSimulation(current, species, estimatedEnv, stepMinutes);
+    current = res.state;
+    allEvents.push(...res.events);
+  }
+
+  return { state: current, events: allEvents };
+}
