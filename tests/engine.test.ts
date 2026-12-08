@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SUN_MOSS,
+  createPlant,
+  simulateOffline,
+  stepSimulation,
+  type EnvironmentSnapshot,
+} from '../src/index.js';
+
+const BASE_TIME = 1_700_000_000_000;
+
+function makeEnv(overrides: Partial<EnvironmentSnapshot> = {}): EnvironmentSnapshot {
+  return {
+    timestamp: BASE_TIME,
+    source: 'observed',
+    lightLevel: SUN_MOSS.idealLight,
+    tempLevel: SUN_MOSS.idealTemp,
+    activityLevel: SUN_MOSS.idealActivity,
+    audioLevel: SUN_MOSS.idealAudio,
+    nutrients: 80,
+    isRestingCycle: false,
+    ...overrides,
+  };
+}
+
+describe('Floragen Simulation Engine', () => {
+  it('is deterministic with the same seed', () => {
+    const plantA = createPlant(SUN_MOSS, { id: 'p1', seed: 42, plantedAt: BASE_TIME });
+    const plantB = createPlant(SUN_MOSS, { id: 'p1', seed: 42, plantedAt: BASE_TIME });
+
+    expect(plantA.personality).toEqual(plantB.personality);
+
+    const resA = stepSimulation(plantA, SUN_MOSS, makeEnv({ timestamp: BASE_TIME + 600_000 }), 10);
+    const resB = stepSimulation(plantB, SUN_MOSS, makeEnv({ timestamp: BASE_TIME + 600_000 }), 10);
+
+    expect(resA.state).toEqual(resB.state);
+  });
+
+  it('grows from seed to sprout under favorable conditions', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p2', seed: 7, plantedAt: BASE_TIME });
+    let ts = BASE_TIME;
+
+    for (let i = 0; i < 12; i++) {
+      ts += 10 * 60 * 1000;
+      const res = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts }), 10);
+      plant = res.state;
+    }
+
+    expect(plant.growthProgress).toBeGreaterThan(5);
+    expect(plant.growthStage).toBe('sprout');
+    expect(plant.healthStatus).toBe('healthy');
+  });
+
+  it('drains internalEnergy before health in poor environments', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p3', seed: 99, plantedAt: BASE_TIME });
+    const harshEnv = makeEnv({
+      timestamp: BASE_TIME + 10 * 60 * 1000,
+      lightLevel: 5,
+      tempLevel: 95,
+      nutrients: 5,
+    });
+
+    const res = stepSimulation(plant, SUN_MOSS, harshEnv, 10);
+    expect(res.state.internalEnergy).toBeLessThan(plant.internalEnergy);
+    expect(res.state.health).toBe(plant.health);
+  });
+
+  it('supports offline simulation in 10-minute timesteps', () => {
+    const plant = createPlant(SUN_MOSS, { id: 'p4', seed: 123, plantedAt: BASE_TIME });
+    const twoHoursLater = BASE_TIME + 2 * 60 * 60 * 1000;
+
+    const res = simulateOffline(plant, SUN_MOSS, BASE_TIME, twoHoursLater, (ts) =>
+      makeEnv({ timestamp: ts, source: 'estimated' }),
+    );
+
+    expect(res.state.ageHours).toBeCloseTo(2, 5);
+    expect(res.state.growthProgress).toBeGreaterThan(0);
+  });
+});
