@@ -53,16 +53,24 @@ describe('Floragen Simulation Engine', () => {
 
   it('drains internalEnergy before health in poor environments', () => {
     let plant = createPlant(SUN_MOSS, { id: 'p3', seed: 99, plantedAt: BASE_TIME });
-    const harshEnv = makeEnv({
-      timestamp: BASE_TIME + 10 * 60 * 1000,
-      lightLevel: 5,
-      tempLevel: 95,
-      nutrients: 5,
-    });
+    const initialEnergy = plant.internalEnergy;
+    const initialHealth = plant.health;
 
-    const res = stepSimulation(plant, SUN_MOSS, harshEnv, 10);
-    expect(res.state.internalEnergy).toBeLessThan(plant.internalEnergy);
-    expect(res.state.health).toBe(plant.health);
+    // Run 6 steps (1 hour) of harsh environment so EMA smoothedEnv reflects it
+    for (let i = 1; i <= 6; i++) {
+      const harshEnv = makeEnv({
+        timestamp: BASE_TIME + i * 10 * 60 * 1000,
+        lightLevel: 5,
+        tempLevel: 95,
+        activityLevel: 0,
+        audioLevel: 95,
+        nutrients: 5,
+      });
+      plant = stepSimulation(plant, SUN_MOSS, harshEnv, 10).state;
+    }
+
+    expect(plant.internalEnergy).toBeLessThan(initialEnergy);
+    expect(plant.health).toBe(initialHealth);
   });
 
   it('supports offline simulation in 10-minute timesteps', () => {
