@@ -18,6 +18,14 @@ export const SUN_MOSS: SeedSpecies = {
   seedYield: 2,
   adaptationRate: 0.03,
   supportsEmergencySeed: true,
+  morphology: {
+    stemStyle: 'moss',
+    leafShape: 'round',
+    leafHue: 120,
+    flowerHue: 50,
+    branchingFactor: 0.4,
+    stemThickness: 0.8,
+  },
 };
 
 export const NIGHT_FERN: SeedSpecies = {
@@ -38,6 +46,14 @@ export const NIGHT_FERN: SeedSpecies = {
   seedYield: 2,
   adaptationRate: 0.04,
   supportsEmergencySeed: true,
+  morphology: {
+    stemStyle: 'fern',
+    leafShape: 'frond',
+    leafHue: 155,
+    flowerHue: 280,
+    branchingFactor: 0.7,
+    stemThickness: 1.0,
+  },
 };
 
 export const BUILTIN_SPECIES: Record<string, SeedSpecies> = {

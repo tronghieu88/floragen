@@ -111,7 +111,10 @@ export function evaluateEnvironmentSuitability(
   const effectiveIdealLight = clamp(species.idealLight + adaptation.adaptedLightOffset, 0, 100);
   const effectiveIdealTemp = clamp(species.idealTemp + adaptation.adaptedTempOffset, 0, 100);
 
-  const light = gaussianSuitability(env.lightLevel, effectiveIdealLight, species.tolerance);
+  const rawLight = gaussianSuitability(env.lightLevel, effectiveIdealLight, species.tolerance);
+  const light = species.morphology
+    ? clamp(rawLight * (0.95 + species.morphology.branchingFactor * 0.1), 0, 1)
+    : rawLight;
   const temp = gaussianSuitability(env.tempLevel, effectiveIdealTemp, species.tolerance);
   const activity = gaussianSuitability(env.activityLevel, species.idealActivity, species.tolerance + 10);
   const audio = gaussianSuitability(env.audioLevel, species.idealAudio, species.tolerance + 15);

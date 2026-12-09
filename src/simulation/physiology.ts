@@ -29,7 +29,12 @@ export function updatePhysiology(
   dtHours: number,
 ): PhysiologyUpdate {
   const offlineFactor = env.source === 'estimated' ? 0.6 : 1.0;
-  const stubbornMitigation = 1 - plant.personality.stubbornness * 0.25;
+  const stemMitigation = species.morphology
+    ? clamp(1.1 - species.morphology.stemThickness * 0.1, 0.85, 1.05)
+    : 1.0;
+  const stubbornMitigation =
+    (1 - plant.personality.stubbornness * 0.25) * stemMitigation;
+  const canopyCost = species.morphology ? species.morphology.branchingFactor * 0.5 : 0;
 
   let energyDelta = 0;
   let fatigueDelta = 0;
@@ -42,7 +47,7 @@ export function updatePhysiology(
       : 0;
 
   const maintenanceSink =
-    2 * dtHours +
+    (2 + canopyCost) * dtHours +
     (suitabilityOverall < 0.6
       ? (0.6 - suitabilityOverall) * 20 * stubbornMitigation * offlineFactor * dtHours
       : 0);

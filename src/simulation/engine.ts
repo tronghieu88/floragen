@@ -241,6 +241,16 @@ function mutateSpecies(
   const nextNutrientDemand = clamp(parent.nutrientDemand + growthDelta * 2.5, 5, 60);
   const nextIsNocturnal = fFlip.value < 0.02 ? !parent.isNocturnal : parent.isNocturnal;
 
+  const nextMorphology = parent.morphology
+    ? {
+        ...parent.morphology,
+        leafHue: (parent.morphology.leafHue + nTemp.value * 8 + 360) % 360,
+        flowerHue: (parent.morphology.flowerHue + nLight.value * 12 + 360) % 360,
+        branchingFactor: clamp(parent.morphology.branchingFactor + nTol.value * 0.05, 0.1, 1),
+        stemThickness: clamp(parent.morphology.stemThickness + nGrowth.value * 0.08, 0.5, 2.0),
+      }
+    : undefined;
+
   return {
     offspring: {
       ...parent,
@@ -252,6 +262,7 @@ function mutateSpecies(
       nutrientDemand: nextNutrientDemand,
       restNeed: clamp(parent.restNeed + nRest.value * 3, 10, 80),
       isNocturnal: nextIsNocturnal,
+      morphology: nextMorphology,
     },
     nextRngState: fFlip.nextState,
   };

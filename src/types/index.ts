@@ -8,6 +8,18 @@ export type CareAction = 'water' | 'fertilize' | 'super_fertilize';
 
 export type EnvironmentSource = 'observed' | 'estimated' | 'default';
 
+export type StemStyle = 'moss' | 'fern' | 'woody' | 'vine' | 'succulent';
+export type LeafShape = 'round' | 'pointed' | 'needle' | 'broad' | 'frond';
+
+export interface PlantMorphology {
+  stemStyle: StemStyle;
+  leafShape: LeafShape;
+  leafHue: number;         // 0 - 360 (HSL hue)
+  flowerHue: number;       // 0 - 360 (HSL hue)
+  branchingFactor: number; // 0 - 1
+  stemThickness: number;   // 0.5 - 2.0
+}
+
 export interface SeedSpecies {
   id: string;
   name: string;
@@ -32,6 +44,7 @@ export interface SeedSpecies {
   seedYield: number;
   adaptationRate: number;
   supportsEmergencySeed: boolean;
+  morphology?: PlantMorphology;
 }
 
 export interface RawSystemMetrics {
