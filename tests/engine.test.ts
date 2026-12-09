@@ -90,10 +90,10 @@ describe('Floragen Simulation Engine', () => {
     let plant = createPlant(SUN_MOSS, { id: 'p5', seed: 2026, plantedAt: BASE_TIME });
     let ts = BASE_TIME;
 
-    // 24h heat stress
+    // 24h extreme heat stress (even with phenotypic plasticity)
     for (let i = 0; i < 144; i++) {
       ts += 10 * 60 * 1000;
-      plant = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts, tempLevel: 90 }), 10).state;
+      plant = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts, tempLevel: 98 }), 10).state;
     }
     const stressedHealth = plant.health;
     expect(stressedHealth).toBeLessThan(100);

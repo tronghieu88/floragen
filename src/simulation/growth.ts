@@ -14,6 +14,7 @@ export function computeGrowthDelta(
   suitabilityOverall: number,
   action: PlantAction,
   dtHours: number,
+  biologicalVariance = 1.0,
 ): number {
   if (plant.healthStatus === 'dead' || plant.healthStatus === 'wilting') {
     return 0;
@@ -37,7 +38,7 @@ export function computeGrowthDelta(
   const effectiveG = clamp(Math.max(plant.growthProgress, 8), 8, 98);
   const logisticFactor = 4 * (effectiveG / 100) * (1 - effectiveG / 100);
 
-  return species.baseGrowthRate * efficiency * logisticFactor * dtHours;
+  return species.baseGrowthRate * efficiency * logisticFactor * biologicalVariance * dtHours;
 }
 
 /**

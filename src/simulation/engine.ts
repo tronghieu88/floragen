@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.js';
-import { createSeededRng } from '../core/rng.js';
+import { createSeededRng, nextRngFloat } from '../core/rng.js';
 import type {
   EnvironmentSnapshot,
   PlantState,
@@ -111,7 +111,20 @@ export function stepSimulation(
   const action = selectPlantAction(plant, species, smoothedEnv, suitability.overall);
 
   const phys = updatePhysiology(plant, species, smoothedEnv, suitability.overall, action, dtHours);
-  const growthDelta = computeGrowthDelta(plant, species, suitability.overall, action, dtHours);
+
+  // Phase 2: Biological variance (0.9x - 1.1x) from persistent rngState
+  const varRng = nextRngFloat(smoothedResult.nextRngState);
+  const biologicalVariance = 0.9 + varRng.value * 0.2;
+  let currentRngState = varRng.nextState;
+
+  const growthDelta = computeGrowthDelta(
+    plant,
+    species,
+    suitability.overall,
+    action,
+    dtHours,
+    biologicalVariance,
+  );
   const gddDelta =
     plant.growthStage === 'seed'
       ? computeGddDelta(smoothedEnv.tempLevel, species, dtHours)
@@ -157,7 +170,38 @@ export function stepSimulation(
     }
   }
 
-  // Reproduction
+  // Phase 3A: Memory & Phenotypic Plasticity
+  const nextMemory = { ...plant.memory };
+  if (smoothedEnv.tempLevel > species.idealTemp + species.tolerance * 0.6) {
+    nextMemory.heatStressHours += dtHours;
+  } else if (smoothedEnv.tempLevel < species.idealTemp - species.tolerance * 0.6) {
+    nextMemory.coldStressHours += dtHours;
+  }
+  if (smoothedEnv.lightLevel < species.idealLight - species.tolerance * 0.6) {
+    nextMemory.darkStressHours += dtHours;
+  }
+  nextMemory.thrivingStreakHours =
+    nextHealthStatus === 'healthy' ? nextMemory.thrivingStreakHours + dtHours : 0;
+
+  const adaptStep = species.adaptationRate * dtHours * 0.25;
+  const targetTempOffset = clamp(smoothedEnv.tempLevel - species.idealTemp, -15, 15);
+  const targetLightOffset = clamp(smoothedEnv.lightLevel - species.idealLight, -15, 15);
+  const nextAdaptation = {
+    adaptedTempOffset: clamp(
+      plant.adaptation.adaptedTempOffset +
+        (targetTempOffset - plant.adaptation.adaptedTempOffset) * adaptStep,
+      -15,
+      15,
+    ),
+    adaptedLightOffset: clamp(
+      plant.adaptation.adaptedLightOffset +
+        (targetLightOffset - plant.adaptation.adaptedLightOffset) * adaptStep,
+      -15,
+      15,
+    ),
+  };
+
+  // Phase 3B: Reproduction & Genetic Mutation
   let nextSeedsProduced = plant.seedsProduced;
   const nextSurvival = { ...plant.survival };
 
@@ -167,10 +211,33 @@ export function stepSimulation(
     nextSeedsProduced < species.seedYield
   ) {
     nextSeedsProduced += 1;
+    const m1 = nextRngFloat(currentRngState);
+    const m2 = nextRngFloat(m1.nextState);
+    currentRngState = m2.nextState;
+
+    const offspringSpecies: SeedSpecies = {
+      ...species,
+      id: `${species.id}-gen-${nextSeedsProduced}`,
+      idealTemp: clamp(
+        species.idealTemp + nextAdaptation.adaptedTempOffset * 0.5 + (m1.value - 0.5) * 4,
+        5,
+        95,
+      ),
+      idealLight: clamp(
+        species.idealLight + nextAdaptation.adaptedLightOffset * 0.5 + (m2.value - 0.5) * 4,
+        5,
+        95,
+      ),
+    };
+
     events.push({
       type: 'seed_produced',
       timestamp: env.timestamp,
-      details: { totalSeeds: nextSeedsProduced },
+      details: {
+        seedId: `${plant.id}-seed-${nextSeedsProduced}`,
+        totalSeeds: nextSeedsProduced,
+        offspringSpecies,
+      },
     });
   } else if (
     species.supportsEmergencySeed &&
@@ -191,8 +258,10 @@ export function stepSimulation(
     ...plant,
     lastUpdatedAt: env.timestamp,
     ageHours: nextAgeHours,
-    rngState: smoothedResult.nextRngState,
+    rngState: currentRngState,
     accumulatedGdd: nextAccumulatedGdd,
+    memory: nextMemory,
+    adaptation: nextAdaptation,
     growthStage: nextGrowthStage,
     healthStatus: nextHealthStatus,
     growthProgress: nextGrowthProgress,
