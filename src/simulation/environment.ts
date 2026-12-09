@@ -4,8 +4,39 @@ import type {
   EnvironmentSnapshot,
   PlantAdaptation,
   PlantPersonality,
+  RawSystemMetrics,
   SeedSpecies,
 } from '../types/index.js';
+
+/**
+ * Pure mapper converting raw OS/hardware metrics into a normalized EnvironmentSnapshot (0 - 100).
+ */
+export function mapSystemMetricsToEnvironment(
+  raw: RawSystemMetrics,
+  timestamp: number,
+): EnvironmentSnapshot {
+  const tempLevel =
+    raw.cpuTempC !== undefined
+      ? clamp(((raw.cpuTempC - 30) / 65) * 100, 0, 100)
+      : clamp(raw.cpuUsage, 0, 100);
+
+  const nutrients = clamp(
+    (100 - raw.memoryUsage) * 0.5 + raw.freeDiskPercent * 0.5,
+    0,
+    100,
+  );
+
+  return {
+    timestamp,
+    source: 'observed',
+    lightLevel: clamp(raw.screenBrightness ?? 60, 0, 100),
+    tempLevel,
+    activityLevel: clamp(raw.inputActivityRate ?? 50, 0, 100),
+    audioLevel: clamp(raw.audioOutputLevel ?? 20, 0, 100),
+    nutrients,
+    isRestingCycle: raw.isIdle ?? false,
+  };
+}
 
 export interface EnvironmentSuitability {
   light: number;
@@ -98,12 +129,12 @@ export function evaluateEnvironmentSuitability(
     audio * 0.1 +
     nutrients * 0.2;
 
-  // Limiting factor (Liebig's law): an extreme bottleneck in light, temp, or nutrients
+  // Limiting factor (Liebig's law): a bottleneck in light, temp, or nutrients
   // pulls overall suitability down rather than being masked by other ideal factors.
   const minCoreFactor = Math.min(light, temp, nutrients);
   const overall =
-    minCoreFactor < 0.4
-      ? Math.min(weightedAvg, minCoreFactor * 1.2)
+    minCoreFactor < 0.65
+      ? Math.min(weightedAvg, minCoreFactor * 1.15)
       : weightedAvg;
 
   return { light, temp, activity, audio, nutrients, overall };

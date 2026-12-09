@@ -90,8 +90,8 @@ describe('Floragen Simulation Engine', () => {
     let plant = createPlant(SUN_MOSS, { id: 'p5', seed: 2026, plantedAt: BASE_TIME });
     let ts = BASE_TIME;
 
-    // 24h extreme heat stress (even with phenotypic plasticity)
-    for (let i = 0; i < 144; i++) {
+    // 18h extreme heat stress (drops health without killing during EMA cool-down)
+    for (let i = 0; i < 108; i++) {
       ts += 10 * 60 * 1000;
       plant = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts, tempLevel: 98 }), 10).state;
     }
@@ -124,5 +124,57 @@ describe('Floragen Simulation Engine', () => {
 
     expect(plant.healthStatus).toBe('dead');
     expect(plant.health).toBe(0);
+  });
+
+  it('isolates Day simulation (activity=65, isRestingCycle=false)', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p-day', seed: 10, plantedAt: BASE_TIME });
+    let ts = BASE_TIME;
+
+    for (let i = 0; i < 36; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(
+        plant,
+        SUN_MOSS,
+        makeEnv({ timestamp: ts, activityLevel: 65, isRestingCycle: false }),
+        10,
+      ).state;
+    }
+
+    expect(plant.lastAction).toBe('grow');
+    expect(plant.fatigue).toBeGreaterThan(0);
+  });
+
+  it('isolates Night simulation (activity=5, isRestingCycle=true)', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p-night', seed: 10, plantedAt: BASE_TIME });
+    plant = { ...plant, fatigue: 60 };
+    let ts = BASE_TIME;
+
+    for (let i = 0; i < 18; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(
+        plant,
+        SUN_MOSS,
+        makeEnv({ timestamp: ts, activityLevel: 5, isRestingCycle: true }),
+        10,
+      ).state;
+    }
+
+    expect(plant.fatigue).toBeLessThan(60);
+  });
+
+  it('isolates Rest cycle impact (activity=65, isRestingCycle=true)', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p-rest-iso', seed: 10, plantedAt: BASE_TIME });
+    plant = { ...plant, fatigue: 50 };
+    const ts = BASE_TIME + 10 * 60 * 1000;
+
+    const res = stepSimulation(
+      plant,
+      SUN_MOSS,
+      makeEnv({ timestamp: ts, activityLevel: 65, isRestingCycle: true }),
+      10,
+    );
+
+    expect(res.state.lastAction).toBe('rest');
+    expect(res.state.fatigue).toBeLessThan(50);
   });
 });

@@ -1,3 +1,4 @@
+import { PHYSIOLOGY_CONFIG } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import type {
   EnvironmentSnapshot,
@@ -34,23 +35,28 @@ export function updatePhysiology(
   let fatigueDelta = 0;
   let healthDelta = 0;
 
-  // 1. Energy balance
-  if (suitabilityOverall >= 0.6) {
-    // Good environment replenishes energy
-    energyDelta += (suitabilityOverall - 0.5) * 18 * dtHours;
-  } else {
-    // Poor environment drains energy
-    const deficit = 0.6 - suitabilityOverall;
-    energyDelta -= deficit * 22 * stubbornMitigation * offlineFactor * dtHours;
+  // 1. Source-Sink Energy Allocation
+  const energySource =
+    suitabilityOverall >= 0.55
+      ? (suitabilityOverall - 0.45) * 18 * dtHours
+      : 0;
+
+  const maintenanceSink =
+    2 * dtHours +
+    (suitabilityOverall < 0.6
+      ? (0.6 - suitabilityOverall) * 20 * stubbornMitigation * offlineFactor * dtHours
+      : 0);
+
+  let actionSink = 0;
+  if (action === 'rest' || action === 'conserve') {
+    actionSink = -2 * dtHours; // Net energy conservation
+  } else if (action === 'grow' && plant.internalEnergy >= 25) {
+    actionSink = 3 * dtHours;
+  } else if (action === 'reproduce' && plant.internalEnergy >= 50) {
+    actionSink = 8 * dtHours;
   }
 
-  if (action === 'rest' || action === 'conserve') {
-    energyDelta += 4 * dtHours;
-  } else if (action === 'grow') {
-    energyDelta -= 3 * dtHours;
-  } else if (action === 'reproduce') {
-    energyDelta -= 8 * dtHours;
-  }
+  energyDelta += energySource - maintenanceSink - actionSink;
 
   // 2. Fatigue balance
   if (action === 'rest' || env.isRestingCycle) {

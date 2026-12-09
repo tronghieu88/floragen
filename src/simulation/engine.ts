@@ -1,6 +1,7 @@
 import { clamp } from '../core/math.js';
 import { createSeededRng, nextRngFloat } from '../core/rng.js';
 import type {
+  CareAction,
   EnvironmentSnapshot,
   PlantState,
   SeedSpecies,
@@ -77,6 +78,7 @@ export function createPlant(
     health: 100,
     internalEnergy: 80,
     fatigue: 0,
+    turgor: 93,
     seedsProduced: 0,
     lastAction: 'grow',
     smoothedEnv: initialEnv,
@@ -148,6 +150,9 @@ export function stepSimulation(
   if (plant.growthStage === 'seed' && nextGrowthStage === 'sprout') {
     events.push({ type: 'germinated', timestamp: env.timestamp });
   }
+  if (plant.growthStage !== 'flowering' && nextGrowthStage === 'flowering') {
+    events.push({ type: 'flowered', timestamp: env.timestamp });
+  }
   if (nextGrowthStage !== plant.growthStage) {
     events.push({
       type: 'growth_stage_changed',
@@ -163,6 +168,13 @@ export function stepSimulation(
     });
     if (nextHealthStatus === 'wilting') {
       events.push({ type: 'wilting_started', timestamp: env.timestamp });
+    } else if (nextHealthStatus === 'stressed' && plant.healthStatus !== 'stressed') {
+      events.push({ type: 'stress_started', timestamp: env.timestamp });
+    } else if (
+      plant.healthStatus === 'stressed' &&
+      (nextHealthStatus === 'normal' || nextHealthStatus === 'healthy')
+    ) {
+      events.push({ type: 'stress_ended', timestamp: env.timestamp });
     } else if (plant.healthStatus === 'wilting' && nextHealthStatus !== 'dead') {
       events.push({ type: 'recovered', timestamp: env.timestamp });
     } else if (nextHealthStatus === 'dead') {
@@ -268,6 +280,7 @@ export function stepSimulation(
     health: phys.health,
     internalEnergy: phys.internalEnergy,
     fatigue: phys.fatigue,
+    turgor: clamp(phys.health * 0.65 + phys.internalEnergy * 0.35, 0, 100),
     seedsProduced: nextSeedsProduced,
     lastAction: action,
     smoothedEnv,
@@ -310,4 +323,73 @@ export function simulateOffline(
   }
 
   return { state: current, events: allEvents };
+}
+
+/**
+ * Pure function for optional human care actions (watering, fertilizing, super-fertilizing).
+ */
+export function applyCareAction(
+  plant: PlantState,
+  careType: CareAction,
+  timestamp: number,
+): StepResult {
+  if (plant.healthStatus === 'dead') {
+    return { state: plant, events: [] };
+  }
+
+  let nextEnergy = plant.internalEnergy;
+  let nextHealth = plant.health;
+  let nextFatigue = plant.fatigue;
+  let nextGrowth = plant.growthProgress;
+  let nextNutrients = plant.smoothedEnv.nutrients;
+
+  if (careType === 'water') {
+    nextEnergy = clamp(nextEnergy + 15, 0, 100);
+    nextHealth = clamp(nextHealth + 5, 0, 100);
+    nextFatigue = clamp(nextFatigue - 10, 0, 100);
+  } else if (careType === 'fertilize') {
+    nextEnergy = clamp(nextEnergy + 25, 0, 100);
+    nextHealth = clamp(nextHealth + 10, 0, 100);
+    nextNutrients = 100;
+  } else if (careType === 'super_fertilize') {
+    nextEnergy = clamp(nextEnergy + 40, 0, 100);
+    nextHealth = clamp(nextHealth + 15, 0, 100);
+    nextGrowth = clamp(nextGrowth + 8, 0, 100);
+    nextNutrients = 100;
+  }
+
+  const nextHealthStatus = resolveHealthStatus(plant.healthStatus, nextHealth);
+  const nextGrowthStage = resolveGrowthStage(plant.growthStage, nextGrowth, plant.accumulatedGdd);
+  const events: SimulationEvent[] = [];
+
+  if (nextGrowthStage !== plant.growthStage) {
+    events.push({
+      type: 'growth_stage_changed',
+      timestamp,
+      details: { from: plant.growthStage, to: nextGrowthStage },
+    });
+  }
+  if (nextHealthStatus !== plant.healthStatus) {
+    events.push({
+      type: 'health_changed',
+      timestamp,
+      details: { from: plant.healthStatus, to: nextHealthStatus },
+    });
+  }
+
+  return {
+    state: {
+      ...plant,
+      lastUpdatedAt: timestamp,
+      internalEnergy: nextEnergy,
+      health: nextHealth,
+      fatigue: nextFatigue,
+      growthProgress: nextGrowth,
+      healthStatus: nextHealthStatus,
+      growthStage: nextGrowthStage,
+      turgor: clamp(nextHealth * 0.65 + nextEnergy * 0.35, 0, 100),
+      smoothedEnv: { ...plant.smoothedEnv, nutrients: nextNutrients },
+    },
+    events,
+  };
 }

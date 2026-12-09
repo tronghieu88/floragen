@@ -1,8 +1,10 @@
-export type GrowthStage = 'seed' | 'sprout' | 'growing' | 'mature';
+export type GrowthStage = 'seed' | 'sprout' | 'growing' | 'flowering' | 'mature';
 
 export type HealthStatus = 'healthy' | 'normal' | 'stressed' | 'wilting' | 'dead';
 
 export type PlantAction = 'survival' | 'rest' | 'conserve' | 'grow' | 'reproduce';
+
+export type CareAction = 'water' | 'fertilize' | 'super_fertilize';
 
 export type EnvironmentSource = 'observed' | 'estimated' | 'default';
 
@@ -30,6 +32,17 @@ export interface SeedSpecies {
   seedYield: number;
   adaptationRate: number;
   supportsEmergencySeed: boolean;
+}
+
+export interface RawSystemMetrics {
+  cpuUsage: number;         // 0 - 100 (%)
+  cpuTempC?: number;        // Optional Celsius
+  memoryUsage: number;      // 0 - 100 (%)
+  freeDiskPercent: number;  // 0 - 100 (%)
+  screenBrightness?: number;// 0 - 100 (%)
+  inputActivityRate?: number; // 0 - 100 (normalized)
+  audioOutputLevel?: number;  // 0 - 100 (%)
+  isIdle?: boolean;
 }
 
 export interface EnvironmentSnapshot {
@@ -87,6 +100,7 @@ export interface PlantState {
   health: number;
   internalEnergy: number;
   fatigue: number;
+  turgor: number;
 
   seedsProduced: number;
   lastAction: PlantAction;
@@ -95,8 +109,11 @@ export interface PlantState {
 
 export type SimulationEventType =
   | 'germinated'
+  | 'flowered'
   | 'growth_stage_changed'
   | 'health_changed'
+  | 'stress_started'
+  | 'stress_ended'
   | 'wilting_started'
   | 'recovered'
   | 'seed_produced'

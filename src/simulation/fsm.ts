@@ -1,7 +1,8 @@
+import { FSM_THRESHOLDS } from '../core/constants.js';
 import type { GrowthStage, HealthStatus } from '../types/index.js';
 
 /**
- * Computes GrowthStage from growthProgress.
+ * Computes GrowthStage from growthProgress and GDD.
  * GrowthStage never regresses when the plant is sick.
  */
 export function resolveGrowthStage(
@@ -9,13 +10,20 @@ export function resolveGrowthStage(
   growthProgress: number,
   accumulatedGdd = 0,
 ): GrowthStage {
-  if (currentStage === 'mature' || growthProgress >= 85) {
+  const { growth } = FSM_THRESHOLDS;
+  if (currentStage === 'mature' || growthProgress >= growth.matureProgress) {
     return 'mature';
   }
-  if (currentStage === 'growing' || growthProgress >= 25) {
+  if (currentStage === 'flowering' || growthProgress >= growth.floweringProgress) {
+    return 'flowering';
+  }
+  if (currentStage === 'growing' || growthProgress >= growth.growingProgress) {
     return 'growing';
   }
-  if (currentStage === 'sprout' || (growthProgress >= 5 && accumulatedGdd >= 10)) {
+  if (
+    currentStage === 'sprout' ||
+    (growthProgress >= growth.sproutProgress && accumulatedGdd >= growth.sproutGdd)
+  ) {
     return 'sprout';
   }
   return 'seed';
@@ -23,26 +31,25 @@ export function resolveGrowthStage(
 
 /**
  * Computes HealthStatus with hysteresis to prevent rapid oscillation.
- * - Enters 'wilting' when health < 25
- * - Exits 'wilting' only when health >= 40
  */
 export function resolveHealthStatus(
   currentStatus: HealthStatus,
   health: number,
 ): HealthStatus {
+  const { health: h } = FSM_THRESHOLDS;
   if (health <= 0) {
     return 'dead';
   }
 
   if (currentStatus === 'wilting') {
-    if (health < 40) {
+    if (health < h.wiltingExit) {
       return 'wilting';
     }
-  } else if (health < 25) {
+  } else if (health < h.wiltingEnter) {
     return 'wilting';
   }
 
-  if (health >= 75) return 'healthy';
-  if (health >= 50) return 'normal';
+  if (health >= h.healthyMin) return 'healthy';
+  if (health >= h.normalMin) return 'normal';
   return 'stressed';
 }
