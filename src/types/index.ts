@@ -78,6 +78,8 @@ export interface PlantState {
   plantedAt: number;
   lastUpdatedAt: number;
   ageHours: number;
+  rngState: number;
+  accumulatedGdd: number;
 
   growthStage: GrowthStage;
   healthStatus: HealthStatus;

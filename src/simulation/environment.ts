@@ -1,4 +1,5 @@
-import { clamp, ema, gaussianSuitability } from '../core/math.js';
+import { clamp, ema, gaussianSuitability, ornsteinUhlenbeckStep } from '../core/math.js';
+import { nextRngNormal } from '../core/rng.js';
 import type {
   EnvironmentSnapshot,
   PlantAdaptation,
@@ -15,26 +16,56 @@ export interface EnvironmentSuitability {
   overall: number;
 }
 
+export interface SmoothedEnvironmentResult {
+  env: EnvironmentSnapshot;
+  nextRngState: number;
+}
+
 /**
- * Smooths raw environment input using Exponential Moving Average (EMA).
- * Alpha is scaled by personality.sensitivity (0.1 to 0.45).
+ * Applies Ornstein-Uhlenbeck micro-climate fluctuations to light/temp
+ * and smooths raw environment input using Exponential Moving Average (EMA).
  */
 export function smoothEnvironment(
   previous: EnvironmentSnapshot,
   incoming: EnvironmentSnapshot,
   personality: PlantPersonality,
-): EnvironmentSnapshot {
+  rngState: number,
+  dtHours: number,
+): SmoothedEnvironmentResult {
   const alpha = clamp(0.1 + personality.sensitivity * 0.35, 0.1, 0.45);
 
+  const n1 = nextRngNormal(rngState);
+  const n2 = nextRngNormal(n1.nextState);
+
+  const ouLight = ornsteinUhlenbeckStep(
+    previous.lightLevel,
+    clamp(incoming.lightLevel, 0, 100),
+    1.5,
+    3.5,
+    dtHours,
+    n1.value,
+  );
+  const ouTemp = ornsteinUhlenbeckStep(
+    previous.tempLevel,
+    clamp(incoming.tempLevel, 0, 100),
+    1.5,
+    3.5,
+    dtHours,
+    n2.value,
+  );
+
   return {
-    timestamp: incoming.timestamp,
-    source: incoming.source,
-    lightLevel: ema(previous.lightLevel, clamp(incoming.lightLevel, 0, 100), alpha),
-    tempLevel: ema(previous.tempLevel, clamp(incoming.tempLevel, 0, 100), alpha),
-    activityLevel: ema(previous.activityLevel, clamp(incoming.activityLevel, 0, 100), alpha),
-    audioLevel: ema(previous.audioLevel, clamp(incoming.audioLevel, 0, 100), alpha),
-    nutrients: ema(previous.nutrients, clamp(incoming.nutrients, 0, 100), alpha),
-    isRestingCycle: incoming.isRestingCycle,
+    env: {
+      timestamp: incoming.timestamp,
+      source: incoming.source,
+      lightLevel: ema(previous.lightLevel, ouLight, alpha),
+      tempLevel: ema(previous.tempLevel, ouTemp, alpha),
+      activityLevel: ema(previous.activityLevel, clamp(incoming.activityLevel, 0, 100), alpha),
+      audioLevel: ema(previous.audioLevel, clamp(incoming.audioLevel, 0, 100), alpha),
+      nutrients: ema(previous.nutrients, clamp(incoming.nutrients, 0, 100), alpha),
+      isRestingCycle: incoming.isRestingCycle,
+    },
+    nextRngState: n2.nextState,
   };
 }
 

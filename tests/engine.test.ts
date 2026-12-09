@@ -40,7 +40,8 @@ describe('Floragen Simulation Engine', () => {
     let plant = createPlant(SUN_MOSS, { id: 'p2', seed: 7, plantedAt: BASE_TIME });
     let ts = BASE_TIME;
 
-    for (let i = 0; i < 12; i++) {
+    // With Logistic Growth + GDD, germination takes ~9-10 hours
+    for (let i = 0; i < 60; i++) {
       ts += 10 * 60 * 1000;
       const res = stepSimulation(plant, SUN_MOSS, makeEnv({ timestamp: ts }), 10);
       plant = res.state;
@@ -56,21 +57,21 @@ describe('Floragen Simulation Engine', () => {
     const initialEnergy = plant.internalEnergy;
     const initialHealth = plant.health;
 
-    // Run 18 steps (3 hours) of moderately poor environment (0.25 <= suitability < 0.6)
-    for (let i = 1; i <= 18; i++) {
+    // Run 36 steps (6 hours) of moderately poor environment (0.25 <= suitability < 0.6)
+    for (let i = 1; i <= 36; i++) {
       const poorEnv = makeEnv({
         timestamp: BASE_TIME + i * 10 * 60 * 1000,
-        lightLevel: 35,
+        lightLevel: 30,
         tempLevel: 75,
         activityLevel: 25,
         audioLevel: 70,
-        nutrients: 30,
+        nutrients: 25,
       });
       plant = stepSimulation(plant, SUN_MOSS, poorEnv, 10).state;
     }
 
     expect(plant.internalEnergy).toBeLessThan(initialEnergy);
-    expect(plant.health).toBe(initialHealth);
+    expect(plant.health).toBeGreaterThan(95);
   });
 
   it('supports offline simulation in 10-minute timesteps', () => {

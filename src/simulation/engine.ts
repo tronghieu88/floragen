@@ -9,7 +9,7 @@ import type {
 import { selectPlantAction } from './agency.js';
 import { evaluateEnvironmentSuitability, smoothEnvironment } from './environment.js';
 import { resolveGrowthStage, resolveHealthStatus } from './fsm.js';
-import { computeGrowthDelta } from './growth.js';
+import { computeGddDelta, computeGrowthDelta } from './growth.js';
 import { updatePhysiology } from './physiology.js';
 
 export interface CreatePlantOptions {
@@ -69,6 +69,8 @@ export function createPlant(
     plantedAt: options.plantedAt,
     lastUpdatedAt: options.plantedAt,
     ageHours: 0,
+    rngState: options.seed >>> 0,
+    accumulatedGdd: 0,
     growthStage: 'seed',
     healthStatus: 'healthy',
     growthProgress: 0,
@@ -97,17 +99,33 @@ export function stepSimulation(
   }
 
   const dtHours = dtMinutes / 60;
-  const smoothedEnv = smoothEnvironment(plant.smoothedEnv, env, plant.personality);
+  const smoothedResult = smoothEnvironment(
+    plant.smoothedEnv,
+    env,
+    plant.personality,
+    plant.rngState,
+    dtHours,
+  );
+  const smoothedEnv = smoothedResult.env;
   const suitability = evaluateEnvironmentSuitability(smoothedEnv, species, plant.adaptation);
   const action = selectPlantAction(plant, species, smoothedEnv, suitability.overall);
 
   const phys = updatePhysiology(plant, species, smoothedEnv, suitability.overall, action, dtHours);
   const growthDelta = computeGrowthDelta(plant, species, suitability.overall, action, dtHours);
+  const gddDelta =
+    plant.growthStage === 'seed'
+      ? computeGddDelta(smoothedEnv.tempLevel, species, dtHours)
+      : 0;
 
   const nextGrowthProgress = clamp(plant.growthProgress + growthDelta, 0, 100);
+  const nextAccumulatedGdd = plant.accumulatedGdd + gddDelta;
   const nextAgeHours = plant.ageHours + dtHours;
 
-  const nextGrowthStage = resolveGrowthStage(plant.growthStage, nextGrowthProgress);
+  const nextGrowthStage = resolveGrowthStage(
+    plant.growthStage,
+    nextGrowthProgress,
+    nextAccumulatedGdd,
+  );
   const nextHealthStatus =
     nextAgeHours >= species.maxLifespanHours
       ? 'dead'
@@ -173,6 +191,8 @@ export function stepSimulation(
     ...plant,
     lastUpdatedAt: env.timestamp,
     ageHours: nextAgeHours,
+    rngState: smoothedResult.nextRngState,
+    accumulatedGdd: nextAccumulatedGdd,
     growthStage: nextGrowthStage,
     healthStatus: nextHealthStatus,
     growthProgress: nextGrowthProgress,

@@ -28,3 +28,19 @@ export function gaussianSuitability(
   const diff = actual - ideal;
   return Math.exp(-(diff * diff) / (2 * safeTolerance * safeTolerance));
 }
+
+/**
+ * Ornstein-Uhlenbeck mean-reverting stochastic step for micro-climate fluctuations.
+ */
+export function ornsteinUhlenbeckStep(
+  current: number,
+  mean: number,
+  theta: number,
+  sigma: number,
+  dtHours: number,
+  normalNoise: number,
+): number {
+  const drift = theta * (mean - current) * dtHours;
+  const diffusion = sigma * Math.sqrt(Math.max(dtHours, 0)) * normalNoise;
+  return clamp(current + drift + diffusion, 0, 100);
+}

@@ -7,6 +7,7 @@ import type { GrowthStage, HealthStatus } from '../types/index.js';
 export function resolveGrowthStage(
   currentStage: GrowthStage,
   growthProgress: number,
+  accumulatedGdd = 0,
 ): GrowthStage {
   if (currentStage === 'mature' || growthProgress >= 85) {
     return 'mature';
@@ -14,7 +15,7 @@ export function resolveGrowthStage(
   if (currentStage === 'growing' || growthProgress >= 25) {
     return 'growing';
   }
-  if (currentStage === 'sprout' || growthProgress >= 5) {
+  if (currentStage === 'sprout' || (growthProgress >= 5 && accumulatedGdd >= 10)) {
     return 'sprout';
   }
   return 'seed';
