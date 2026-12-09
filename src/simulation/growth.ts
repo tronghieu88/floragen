@@ -25,7 +25,7 @@ export function computeGrowthDelta(
     return 0;
   }
 
-  let efficiency = clamp(suitabilityOverall, 0.1, 1.2);
+  let efficiency = clamp(Math.pow(suitabilityOverall, 1.5), 0.1, 1.2);
 
   if (plant.healthStatus === 'stressed') {
     efficiency *= GROWTH_CONFIG.stressedEfficiency;

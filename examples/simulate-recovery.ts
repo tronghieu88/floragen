@@ -6,52 +6,62 @@ import {
 } from '../src/index.js';
 
 const START_TS = 1_700_000_000_000;
-let plant = createPlant(SUN_MOSS, {
-  id: 'recovery-moss',
-  seed: 2026,
-  plantedAt: START_TS,
-});
 
-console.log(`=== Floragen 48h Recovery Simulation (${SUN_MOSS.name}) ===`);
-console.log('--- Phase 1: Hour 01-24 Heat Stress (tempLevel = 90) ---');
+function runRecoveryCase(label: string, stressHours: number, recoveryHours: number) {
+  let plant = createPlant(SUN_MOSS, {
+    id: label,
+    seed: 2026,
+    plantedAt: START_TS,
+  });
 
-for (let hour = 1; hour <= 48; hour++) {
-  if (hour === 25) {
-    console.log('--- Phase 2: Hour 25-48 Optimal Environment (tempLevel = 45) ---');
-  }
-
-  const isNight = hour % 24 >= 22 || hour % 24 < 7;
-  const tempLevel = hour <= 24 ? 90 : 45;
-
-  for (let step = 0; step < 6; step++) {
-    const ts = START_TS + ((hour - 1) * 60 + (step + 1) * 10) * 60 * 1000;
-    const env: EnvironmentSnapshot = {
-      timestamp: ts,
-      source: 'observed',
-      lightLevel: isNight ? 15 : 75,
-      tempLevel,
-      activityLevel: isNight ? 5 : 65,
-      audioLevel: isNight ? 10 : 35,
-      nutrients: 80,
-      isRestingCycle: isNight,
-    };
-
-    const res = stepSimulation(plant, SUN_MOSS, env, 10);
-    plant = res.state;
-
-    for (const ev of res.events) {
-      console.log(`  [Hour ${hour.toString().padStart(2, '0')}] Event: ${ev.type}`);
+  let ts = START_TS;
+  for (let h = 1; h <= stressHours; h++) {
+    for (let s = 0; s < 6; s++) {
+      ts += 10 * 60 * 1000;
+      const env: EnvironmentSnapshot = {
+        timestamp: ts,
+        source: 'observed',
+        lightLevel: 75,
+        tempLevel: 90,
+        activityLevel: 60,
+        audioLevel: 35,
+        nutrients: 80,
+        isRestingCycle: false,
+      };
+      plant = stepSimulation(plant, SUN_MOSS, env, 10).state;
     }
   }
 
-  // Print every 2 hours, plus boundary hours 24 and 25
-  if (hour === 1 || hour === 24 || hour === 25 || hour % 2 === 0) {
-    console.log(
-      `Hour ${hour.toString().padStart(2, '0')} | stage=${plant.growthStage.padEnd(7)} | ` +
-        `growth=${plant.growthProgress.toFixed(1).padStart(5)}% | ` +
-        `health=${plant.health.toFixed(1).padStart(5)} (${plant.healthStatus}) | ` +
-        `energy=${plant.internalEnergy.toFixed(1).padStart(5)} | ` +
-        `action=${plant.lastAction}`,
-    );
+  const afterStress = {
+    health: plant.health,
+    status: plant.healthStatus,
+    energy: plant.internalEnergy,
+  };
+
+  for (let h = 1; h <= recoveryHours; h++) {
+    for (let s = 0; s < 6; s++) {
+      ts += 10 * 60 * 1000;
+      const env: EnvironmentSnapshot = {
+        timestamp: ts,
+        source: 'observed',
+        lightLevel: 75,
+        tempLevel: 45,
+        activityLevel: 60,
+        audioLevel: 35,
+        nutrients: 80,
+        isRestingCycle: false,
+      };
+      plant = stepSimulation(plant, SUN_MOSS, env, 10).state;
+    }
   }
+
+  console.log(
+    `${label.padEnd(22)} | After ${stressHours}h stress: health=${afterStress.health.toFixed(1).padStart(5)} (${afterStress.status.padEnd(8)}), energy=${afterStress.energy.toFixed(1).padStart(5)} ` +
+      `-> After ${recoveryHours}h recovery: health=${plant.health.toFixed(1).padStart(5)} (${plant.healthStatus.padEnd(8)}), energy=${plant.internalEnergy.toFixed(1).padStart(5)}, growth=${plant.growthProgress.toFixed(1)}%`,
+  );
 }
+
+console.log('=== Floragen Recovery Matrix (tempLevel=90 -> tempLevel=45) ===');
+runRecoveryCase('1. Mild (6h)', 6, 24);
+runRecoveryCase('2. Moderate (12h)', 12, 24);
+runRecoveryCase('3. Severe (24h)', 24, 24);
