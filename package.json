@@ -2,9 +2,22 @@
   "name": "floragen",
   "version": "0.1.0",
   "description": "Headless, deterministic Digital Terrarium simulation engine in pure TypeScript",
+  "license": "MIT",
+  "keywords": [
+    "terrarium",
+    "simulation",
+    "digital-terrarium",
+    "artificial-life",
+    "typescript",
+    "headless"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,6 +26,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "npm run typecheck && npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
