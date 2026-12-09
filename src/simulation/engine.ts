@@ -1,8 +1,9 @@
 import { clamp } from '../core/math.js';
-import { createSeededRng, nextRngFloat } from '../core/rng.js';
+import { createSeededRng, nextRngFloat, nextRngNormal } from '../core/rng.js';
 import type {
   CareAction,
   EnvironmentSnapshot,
+  PlantAdaptation,
   PlantState,
   SeedSpecies,
   SimulationEvent,
@@ -217,30 +218,53 @@ export function stepSimulation(
   let nextSeedsProduced = plant.seedsProduced;
   const nextSurvival = { ...plant.survival };
 
+function mutateSpecies(
+  parent: SeedSpecies,
+  adaptation: PlantAdaptation,
+  rngState: number,
+  seedIndex: number,
+): { offspring: SeedSpecies; nextRngState: number } {
+  const nTemp = nextRngNormal(rngState);
+  const nLight = nextRngNormal(nTemp.nextState);
+  const nTol = nextRngNormal(nLight.nextState);
+  const nGrowth = nextRngNormal(nTol.nextState);
+  const nRest = nextRngNormal(nGrowth.nextState);
+  const fFlip = nextRngFloat(nRest.nextState);
+
+  const nextTolerance = clamp(parent.tolerance + nTol.value * 2, 10, 50);
+  const tolDelta = nextTolerance - parent.tolerance;
+
+  const rawGrowth = parent.baseGrowthRate + nGrowth.value * 0.25 - tolDelta * 0.05;
+  const nextGrowthRate = clamp(rawGrowth, 1.5, 8.0);
+  const growthDelta = nextGrowthRate - parent.baseGrowthRate;
+
+  const nextNutrientDemand = clamp(parent.nutrientDemand + growthDelta * 2.5, 5, 60);
+  const nextIsNocturnal = fFlip.value < 0.02 ? !parent.isNocturnal : parent.isNocturnal;
+
+  return {
+    offspring: {
+      ...parent,
+      id: `${parent.id}-gen-${seedIndex}`,
+      idealTemp: clamp(parent.idealTemp + adaptation.adaptedTempOffset * 0.25 + nTemp.value * 3, 5, 95),
+      idealLight: clamp(parent.idealLight + adaptation.adaptedLightOffset * 0.25 + nLight.value * 3, 5, 95),
+      tolerance: nextTolerance,
+      baseGrowthRate: nextGrowthRate,
+      nutrientDemand: nextNutrientDemand,
+      restNeed: clamp(parent.restNeed + nRest.value * 3, 10, 80),
+      isNocturnal: nextIsNocturnal,
+    },
+    nextRngState: fFlip.nextState,
+  };
+}
+
   if (
     action === 'reproduce' &&
     nextHealthStatus !== 'dead' &&
     nextSeedsProduced < species.seedYield
   ) {
     nextSeedsProduced += 1;
-    const m1 = nextRngFloat(currentRngState);
-    const m2 = nextRngFloat(m1.nextState);
-    currentRngState = m2.nextState;
-
-    const offspringSpecies: SeedSpecies = {
-      ...species,
-      id: `${species.id}-gen-${nextSeedsProduced}`,
-      idealTemp: clamp(
-        species.idealTemp + nextAdaptation.adaptedTempOffset * 0.5 + (m1.value - 0.5) * 4,
-        5,
-        95,
-      ),
-      idealLight: clamp(
-        species.idealLight + nextAdaptation.adaptedLightOffset * 0.5 + (m2.value - 0.5) * 4,
-        5,
-        95,
-      ),
-    };
+    const mutated = mutateSpecies(species, nextAdaptation, currentRngState, nextSeedsProduced);
+    currentRngState = mutated.nextRngState;
 
     events.push({
       type: 'seed_produced',
@@ -248,7 +272,7 @@ export function stepSimulation(
       details: {
         seedId: `${plant.id}-seed-${nextSeedsProduced}`,
         totalSeeds: nextSeedsProduced,
-        offspringSpecies,
+        offspringSpecies: mutated.offspring,
       },
     });
   } else if (
@@ -260,9 +284,16 @@ export function stepSimulation(
     nextSurvival.emergencyReproductionTriggered = true;
     nextSurvival.emergencySeedProduced = true;
     nextSeedsProduced += 1;
+    const mutated = mutateSpecies(species, nextAdaptation, currentRngState, nextSeedsProduced);
+    currentRngState = mutated.nextRngState;
+
     events.push({
       type: 'emergency_seed_produced',
       timestamp: env.timestamp,
+      details: {
+        seedId: `${plant.id}-emergency-seed`,
+        offspringSpecies: mutated.offspring,
+      },
     });
   }
 
