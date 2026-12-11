@@ -1,6 +1,6 @@
 {
   "name": "floragen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Headless, deterministic Digital Terrarium simulation engine in pure TypeScript",
   "license": "MIT",
   "keywords": [
