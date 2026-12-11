@@ -1,3 +1,4 @@
+import { AGENCY_CONFIG } from '../core/constants.js';
 import type {
   EnvironmentSnapshot,
   PlantAction,
@@ -7,7 +8,7 @@ import type {
 
 /**
  * Selects the plant's current action based on strict priority:
- * survival > rest > conserve > grow > reproduce
+ * survival > rest > conserve > reproduce > grow
  */
 export function selectPlantAction(
   plant: PlantState,
@@ -15,19 +16,28 @@ export function selectPlantAction(
   env: EnvironmentSnapshot,
   suitabilityOverall: number,
 ): PlantAction {
+  const cfg = AGENCY_CONFIG;
+
   // 1. Survival: critical health or wilting
-  if (plant.healthStatus === 'wilting' || plant.health < 25) {
+  if (plant.healthStatus === 'wilting' || plant.health < cfg.survivalHealthThreshold) {
     return 'survival';
   }
 
   // 2. Rest: high fatigue or resting cycle (adjusted by laziness)
-  const fatigueThreshold = 75 - plant.personality.laziness * 20;
-  if (plant.fatigue >= fatigueThreshold || (env.isRestingCycle && plant.fatigue >= 35)) {
+  const fatigueThreshold =
+    cfg.fatigueBaseThreshold - plant.personality.laziness * cfg.fatigueLazinessScale;
+  if (
+    plant.fatigue >= fatigueThreshold ||
+    (env.isRestingCycle && plant.fatigue >= cfg.restingFatigueThreshold)
+  ) {
     return 'rest';
   }
 
   // 3. Conserve: low internal energy or poor environment
-  if (plant.internalEnergy < 25 || suitabilityOverall < 0.45) {
+  if (
+    plant.internalEnergy < cfg.conserveMinEnergy ||
+    suitabilityOverall < cfg.conserveMinSuitability
+  ) {
     return 'conserve';
   }
 
@@ -35,7 +45,7 @@ export function selectPlantAction(
   if (
     plant.growthStage === 'mature' &&
     plant.healthStatus === 'healthy' &&
-    plant.internalEnergy >= 70 &&
+    plant.internalEnergy >= cfg.reproduceMinEnergy &&
     plant.seedsProduced < species.seedYield
   ) {
     return 'reproduce';

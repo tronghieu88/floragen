@@ -13,13 +13,16 @@ Guide for AI agents working on or integrating **Floragen** (`floragen`), a headl
 - `src/core/constants.ts` — Centralized thresholds and tuning constants.
 - `src/core/rng.ts` — Deterministic Mulberry32 PRNG (`createSeededRng`, `nextRngFloat`, `nextRngNormal`).
 - `src/core/math.ts` — Math utilities (`clamp`, `ema`, `gaussianSuitability`, `ornsteinUhlenbeckStep`).
-- `src/simulation/environment.ts` — `mapSystemMetricsToEnvironment`, OU + EMA smoothing, Gaussian suitability + Liebig's Law, morphology light boost.
+- `src/simulation/environment.ts` — `mapSystemMetricsToEnvironment`, OU + EMA smoothing, Gaussian suitability + Liebig's Law, morphology light boost, nighttime resting light exemption.
 - `src/simulation/fsm.ts` — `GrowthStage` (`seed → sprout → growing → flowering → mature`) and `HealthStatus` (with hysteresis).
+- `src/simulation/events.ts` — Shared `collectTransitionEvents` for lifecycle and health state transitions.
 - `src/simulation/agency.ts` — Action selection (`survival > rest > conserve > reproduce > grow`).
 - `src/simulation/physiology.ts` — Source-Sink Energy allocation, `fatigue`, `health`, morphology stem/canopy effects.
 - `src/simulation/growth.ts` — Logistic Growth (S-curve), power-curve suitability, GDD accumulation.
-- `src/simulation/engine.ts` — Public API (`createPlant`, `stepSimulation`, `simulateOffline`, `applyCareAction`) + multi-trait Gaussian mutation (`mutateSpecies`).
-- `src/presets/species.ts` — Built-in species (`SUN_MOSS`, `NIGHT_FERN`).
+- `src/simulation/adaptation.ts` — `updateMemoryAndAdaptation` (PlantMemory + Phenotypic Plasticity).
+- `src/simulation/care.ts` — `applyCareAction` (optional user care actions).
+- `src/simulation/engine.ts` — Orchestrator Public API (`createPlant`, `stepSimulation`, `simulateOffline`).
+- `src/species/` — Isolated Seed/Species module: `presets.ts` (`SUN_MOSS`, `NIGHT_FERN`), `registry.ts` (`createSpeciesRegistry`, `defaultSpeciesRegistry`), `genetics.ts` (`mutateSpecies`).
 - `src/index.ts` — Package entry point.
 
 ## 3. Integration Guide (For AI Agents Building Consumer Apps)

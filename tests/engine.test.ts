@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NIGHT_FERN,
   SUN_MOSS,
+  applyCareAction,
   createPlant,
+  createSpeciesRegistry,
   simulateOffline,
   stepSimulation,
   type EnvironmentSnapshot,
@@ -176,5 +179,57 @@ describe('Floragen Simulation Engine', () => {
 
     expect(res.state.lastAction).toBe('rest');
     expect(res.state.fatigue).toBeLessThan(50);
+  });
+
+  it('does not drain health for daytime plants resting in low light at night', () => {
+    let plant = createPlant(SUN_MOSS, { id: 'p-night-rest', seed: 10, plantedAt: BASE_TIME });
+    let ts = BASE_TIME;
+
+    for (let i = 0; i < 48; i++) {
+      ts += 10 * 60 * 1000;
+      plant = stepSimulation(
+        plant,
+        SUN_MOSS,
+        makeEnv({ timestamp: ts, lightLevel: 10, isRestingCycle: true }),
+        10,
+      ).state;
+    }
+
+    expect(plant.health).toBeGreaterThan(95);
+    expect(plant.healthStatus).toBe('healthy');
+    expect(plant.memory.darkStressHours).toBe(0);
+    expect(plant.adaptation.adaptedLightOffset).toBe(0);
+  });
+
+  it('emits recovered (not stress_started) when exiting wilting to stressed via care', () => {
+    const base = createPlant(SUN_MOSS, { id: 'p-wilting', seed: 10, plantedAt: BASE_TIME });
+    const wiltingPlant = { ...base, health: 32, healthStatus: 'wilting' as const };
+
+    const res = applyCareAction(wiltingPlant, 'fertilize', BASE_TIME + 1000);
+    expect(res.state.healthStatus).toBe('stressed');
+    expect(res.events.some((e) => e.type === 'recovered')).toBe(true);
+    expect(res.events.some((e) => e.type === 'stress_started')).toBe(false);
+  });
+
+  it('handles partial remainder minutes in simulateOffline', () => {
+    const plant = createPlant(SUN_MOSS, { id: 'p-partial', seed: 12, plantedAt: BASE_TIME });
+    const fifteenMinLater = BASE_TIME + 15 * 60 * 1000;
+
+    const res = simulateOffline(plant, SUN_MOSS, BASE_TIME, fifteenMinLater, (ts) =>
+      makeEnv({ timestamp: ts, source: 'estimated' }),
+    );
+
+    expect(res.state.ageHours).toBeCloseTo(0.25, 5);
+    expect(res.state.lastUpdatedAt).toBe(fifteenMinLater);
+  });
+
+  it('supports isolated SpeciesRegistry for managing custom and built-in species', () => {
+    const registry = createSpeciesRegistry([SUN_MOSS]);
+    expect(registry.has(SUN_MOSS.id)).toBe(true);
+    expect(registry.has(NIGHT_FERN.id)).toBe(false);
+
+    registry.register(NIGHT_FERN);
+    expect(registry.get(NIGHT_FERN.id)).toEqual(NIGHT_FERN);
+    expect(registry.getAll()).toHaveLength(2);
   });
 });

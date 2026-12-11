@@ -20,6 +20,7 @@ export const ENV_CONFIG = {
   emaAlphaMax: 0.45,
   ouTheta: 1.5,
   ouSigma: 3.5,
+  restingMinLightSuitability: 0.75,
   limitingFactorThreshold: 0.65,
   limitingFactorMultiplier: 1.15,
   weights: {
@@ -29,6 +30,16 @@ export const ENV_CONFIG = {
     audio: 0.1,
     nutrients: 0.2,
   },
+} as const;
+
+export const AGENCY_CONFIG = {
+  survivalHealthThreshold: 25,
+  fatigueBaseThreshold: 75,
+  fatigueLazinessScale: 20,
+  restingFatigueThreshold: 35,
+  conserveMinEnergy: 25,
+  conserveMinSuitability: 0.45,
+  reproduceMinEnergy: 70,
 } as const;
 
 export const PHYSIOLOGY_CONFIG = {
@@ -64,6 +75,7 @@ export const PHYSIOLOGY_CONFIG = {
 export const GROWTH_CONFIG = {
   stressedEfficiency: 0.3,
   conserveEfficiency: 0.25,
+  suitabilityExponent: 1.5,
   logisticMinProgress: 8,
   logisticMaxProgress: 98,
   gddToleranceMultiplier: 1.5,
@@ -76,7 +88,30 @@ export const ADAPTATION_CONFIG = {
   memoryStressToleranceRatio: 0.6,
   maxOffset: 15,
   adaptationSpeedScale: 0.25,
-  mutationSpan: 4,
+} as const;
+
+export const MUTATION_CONFIG = {
+  adaptationInheritanceRatio: 0.25,
+  tempSigma: 3,
+  lightSigma: 3,
+  toleranceSigma: 2,
+  toleranceMin: 10,
+  toleranceMax: 50,
+  growthRateSigma: 0.25,
+  growthRateMin: 1.5,
+  growthRateMax: 8.0,
+  toleranceGrowthTradeoff: 0.05,
+  growthNutrientTradeoff: 2.5,
+  nutrientDemandMin: 5,
+  nutrientDemandMax: 60,
+  restNeedSigma: 3,
+  restNeedMin: 10,
+  restNeedMax: 80,
+  nocturnalFlipChance: 0.02,
+  leafHueSigma: 8,
+  flowerHueSigma: 12,
+  branchingSigma: 0.05,
+  stemThicknessSigma: 0.08,
 } as const;
 
 export const CARE_EFFECTS = {

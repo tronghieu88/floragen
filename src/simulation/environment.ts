@@ -1,3 +1,4 @@
+import { ENV_CONFIG } from '../core/constants.js';
 import { clamp, ema, gaussianSuitability, ornsteinUhlenbeckStep } from '../core/math.js';
 import { nextRngNormal } from '../core/rng.js';
 import type {
@@ -63,7 +64,11 @@ export function smoothEnvironment(
   rngState: number,
   dtHours: number,
 ): SmoothedEnvironmentResult {
-  const alpha = clamp(0.1 + personality.sensitivity * 0.35, 0.1, 0.45);
+  const alpha = clamp(
+    ENV_CONFIG.emaAlphaBase + personality.sensitivity * ENV_CONFIG.emaAlphaSensitivityScale,
+    ENV_CONFIG.emaAlphaBase,
+    ENV_CONFIG.emaAlphaMax,
+  );
 
   const n1 = nextRngNormal(rngState);
   const n2 = nextRngNormal(n1.nextState);
@@ -71,16 +76,16 @@ export function smoothEnvironment(
   const ouLight = ornsteinUhlenbeckStep(
     previous.lightLevel,
     clamp(incoming.lightLevel, 0, 100),
-    1.5,
-    3.5,
+    ENV_CONFIG.ouTheta,
+    ENV_CONFIG.ouSigma,
     dtHours,
     n1.value,
   );
   const ouTemp = ornsteinUhlenbeckStep(
     previous.tempLevel,
     clamp(incoming.tempLevel, 0, 100),
-    1.5,
-    3.5,
+    ENV_CONFIG.ouTheta,
+    ENV_CONFIG.ouSigma,
     dtHours,
     n2.value,
   );
@@ -112,9 +117,13 @@ export function evaluateEnvironmentSuitability(
   const effectiveIdealTemp = clamp(species.idealTemp + adaptation.adaptedTempOffset, 0, 100);
 
   const rawLight = gaussianSuitability(env.lightLevel, effectiveIdealLight, species.tolerance);
-  const light = species.morphology
+  const adjustedLight = species.morphology
     ? clamp(rawLight * (0.95 + species.morphology.branchingFactor * 0.1), 0, 1)
     : rawLight;
+  // Daytime plants resting at night should not be penalized for low light
+  const light = env.isRestingCycle && !species.isNocturnal
+    ? Math.max(adjustedLight, ENV_CONFIG.restingMinLightSuitability)
+    : adjustedLight;
   const temp = gaussianSuitability(env.tempLevel, effectiveIdealTemp, species.tolerance);
   const activity = gaussianSuitability(env.activityLevel, species.idealActivity, species.tolerance + 10);
   const audio = gaussianSuitability(env.audioLevel, species.idealAudio, species.tolerance + 15);
@@ -125,19 +134,20 @@ export function evaluateEnvironmentSuitability(
       ? 1
       : clamp(env.nutrients / species.nutrientDemand, 0, 1);
 
+  const { weights } = ENV_CONFIG;
   const weightedAvg =
-    light * 0.25 +
-    temp * 0.25 +
-    activity * 0.2 +
-    audio * 0.1 +
-    nutrients * 0.2;
+    light * weights.light +
+    temp * weights.temp +
+    activity * weights.activity +
+    audio * weights.audio +
+    nutrients * weights.nutrients;
 
   // Limiting factor (Liebig's law): a bottleneck in light, temp, or nutrients
   // pulls overall suitability down rather than being masked by other ideal factors.
   const minCoreFactor = Math.min(light, temp, nutrients);
   const overall =
-    minCoreFactor < 0.65
-      ? Math.min(weightedAvg, minCoreFactor * 1.15)
+    minCoreFactor < ENV_CONFIG.limitingFactorThreshold
+      ? Math.min(weightedAvg, minCoreFactor * ENV_CONFIG.limitingFactorMultiplier)
       : weightedAvg;
 
   return { light, temp, activity, audio, nutrients, overall };
